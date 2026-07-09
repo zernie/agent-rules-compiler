@@ -1,0 +1,15 @@
+{
+  "name": "agent-rules-compiler-prototype",
+  "version": "0.0.1",
+  "type": "commonjs",
+  "description": "Prototype: compile natural-language agent rules into self-tested ESLint rules",
+  "scripts": {
+    "gate": "node gate.js",
+    "demo": "node run-demo.js"
+  },
+  "dependencies": {
+    "@typescript-eslint/parser": "^8.63.0",
+    "eslint": "^9.39.4",
+    "typescript": "^6.0.3"
+  }
+}

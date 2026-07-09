@@ -1,0 +1,62 @@
+[
+  {
+    "id": "R1",
+    "slug": "no-console-log",
+    "status": "kept",
+    "note": "passed self-test"
+  },
+  {
+    "id": "R2",
+    "slug": "max-function-lines",
+    "status": "kept",
+    "note": "passed self-test"
+  },
+  {
+    "id": "R3",
+    "slug": "no-deprecated-import",
+    "status": "kept",
+    "note": "passed self-test"
+  },
+  {
+    "id": "R4",
+    "slug": "mk-prefix-exports",
+    "status": "kept",
+    "note": "passed self-test"
+  },
+  {
+    "id": "R5",
+    "slug": "no-hardcoded-secret",
+    "status": "abstain",
+    "note": "FAILED self-test: Should have 1 error but had 0: []"
+  },
+  {
+    "id": "R6",
+    "slug": "prefer-composition",
+    "status": "not-mechanizable",
+    "note": "semantic rule; no checker synthesized"
+  },
+  {
+    "id": "R7",
+    "slug": "self-documenting",
+    "status": "not-mechanizable",
+    "note": "semantic rule; no checker synthesized"
+  },
+  {
+    "id": "R8",
+    "slug": "no-empty-catch",
+    "status": "kept",
+    "note": "passed self-test"
+  },
+  {
+    "id": "R9",
+    "slug": "no-explicit-any",
+    "status": "kept",
+    "note": "passed self-test"
+  },
+  {
+    "id": "R10",
+    "slug": "no-eslint-disable",
+    "status": "kept",
+    "note": "passed self-test"
+  }
+]
