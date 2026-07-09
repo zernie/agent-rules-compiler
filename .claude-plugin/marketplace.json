@@ -1,0 +1,7 @@
+{
+  "name": "agent-rules-compiler",
+  "owner": { "name": "Ernie", "url": "https://zernie.com" },
+  "plugins": [
+    { "name": "agent-rules-compiler", "source": "." }
+  ]
+}

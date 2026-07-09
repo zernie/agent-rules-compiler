@@ -11,8 +11,26 @@ model in your CI** afterwards — just plain ESLint and hooks.
 
 > Background: [Prose Isn't Policy: Stop Writing CLAUDE.md Rules](https://zernie.com/blog/stop-writing-claude-md-rules).
 
-> **Status: early prototype / research.** The pieces below run, but this is not
-> a packaged CLI yet. Expect rough edges. Issues and PRs welcome.
+> **Status: early (v0.1).** It installs and runs as a Claude Code plugin today;
+> the reference compiler under `compiler/` is where the synthesis + trust-gate
+> logic lives. Rough edges expected — issues and PRs welcome.
+
+## Install (Claude Code plugin)
+
+```bash
+claude plugin marketplace add zernie/agent-rules-compiler
+claude plugin install agent-rules-compiler
+```
+
+Then, in a repo with an unenforced `CLAUDE.md` / `AGENTS.md`:
+
+```
+/agent-rules-compiler:compile-rules
+```
+
+It reads each rule, routes it (below), and writes the enforcement into your
+ESLint config, custom rules, and hooks. The model runs once, here; your CI
+afterwards is plain ESLint and hooks.
 
 ## The idea
 
@@ -35,7 +53,7 @@ through `window.console.log(...)`; a naive "no `eslint-disable`" rule suppresses
 self-test**, and if it can't demonstrably pass a test it didn't author, it
 **abstains** — downgrades to advisory rather than shipping false confidence. A
 guardrail that silently under-enforces is worse than none, because you stop
-watching. See `prototype/gold/SOUNDNESS.md`.
+watching. See `compiler/gold/SOUNDNESS.md`.
 
 ### Hooks route to vigiles
 
@@ -59,20 +77,23 @@ shape, not the third decimal):
 The takeaway: most rules people write for their agents are *not* unavoidable
 prose — they're just left as text the model is free to ignore.
 
-## Try the prototype
+## The reference compiler
+
+The plugin skill drives the routing; `compiler/` is the runnable reference
+implementation of the synthesis + trust gate:
 
 ```bash
-cd prototype
+cd compiler
 npm install
 npm run demo   # compile the sample corpus and run the emitted rules
-npm run gate   # run the trust gate: each synthesized rule must pass an independent self-test
+npm run gate   # the trust gate: each synthesized rule must pass an independent self-test
 ```
 
-- `prototype/rules/corpus.json` — the sample rule corpus
-- `prototype/catalog/rule-map.json` — intent → off-the-shelf rule catalog (a menu, not a keyword matcher)
-- `prototype/generated/` — emitted ESLint rules · `prototype/selftest/` — their independent tests
-- `prototype/gold/` — the soundness gold set (which synthesized checks are sound vs leaky)
-- `skill/SKILL.md` — the authoring-time skill (feasibility scoring + MAP / SYNTHESIZE / HOOK / DECLARE routing)
+- `compiler/rules/corpus.json` — the sample rule corpus
+- `compiler/catalog/rule-map.json` — intent → off-the-shelf rule catalog (a menu, not a keyword matcher)
+- `compiler/generated/` — emitted ESLint rules · `compiler/selftest/` — their independent tests
+- `compiler/gold/` — the soundness gold set (which synthesized checks are sound vs leaky)
+- `skills/compile-rules/SKILL.md` — the plugin skill (feasibility scoring + MAP / SYNTHESIZE / HOOK / DECLARE routing)
 
 ## License
 

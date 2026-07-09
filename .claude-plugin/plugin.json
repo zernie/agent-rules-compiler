@@ -1,0 +1,11 @@
+{
+  "name": "agent-rules-compiler",
+  "displayName": "Agent Rules Compiler",
+  "description": "Compile the natural-language rules in your CLAUDE.md / AGENTS.md into deterministic enforcement — an ESLint rule, a git/shell hook, or an honest 'keep this one prose'. Runs once at authoring time; no model in your CI.",
+  "version": "0.1.0",
+  "author": { "name": "Ernie", "url": "https://zernie.com" },
+  "homepage": "https://zernie.com/blog/stop-writing-claude-md-rules",
+  "repository": "https://github.com/zernie/agent-rules-compiler",
+  "license": "MIT",
+  "keywords": ["eslint", "linting", "hooks", "claude-code", "agents", "code-quality", "guardrails"]
+}

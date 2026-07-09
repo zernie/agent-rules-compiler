@@ -1,14 +1,16 @@
 ---
-name: claude-md-lint
+name: compile-rules
 description: >
-  Compile natural-language project rules from a CLAUDE.md / AGENTS.md / .cursorrules into ENFORCEABLE lint.
-  For each prose rule, prefer enabling an existing off-the-shelf ESLint/Biome rule; synthesize a custom,
-  test-gated ESLint rule only for the mechanizable tail with no existing rule; and declare the semantic
-  residue as review-only. Runs ONCE at setup; output is deterministic lint config + custom rules (no LLM at
-  runtime). Use when a repo has agent-facing prose rules that aren't actually enforced.
+  Compile natural-language project rules from a CLAUDE.md / AGENTS.md / .cursorrules into DETERMINISTIC
+  enforcement. For each prose rule, score how soundly a check captures its intent, then route it: enable an
+  existing off-the-shelf ESLint/Biome rule; synthesize a custom, test-gated ESLint rule for the mechanizable
+  tail with no existing rule; generate a git/shell hook for the cases a linter can't see (push guards,
+  protected files, dangerous commands); or declare the semantic residue as review-only. Runs ONCE at setup;
+  output is deterministic lint config, custom rules, and hooks (no LLM at runtime). Use when a repo has
+  agent-facing prose rules that aren't actually enforced.
 ---
 
-# claude-md-lint — turn prose rules into enforced lint (one-time)
+# compile-rules — turn prose agent rules into enforced lint + hooks (one-time)
 
 Design invariant: **the LLM does the authoring ONCE; the output is plain lint that runs in CI with no model
 in the loop.** Prefer reuse over synthesis (existing rules are battle-tested; our own data shows naive
