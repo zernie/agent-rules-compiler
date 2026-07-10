@@ -1,0 +1,77 @@
+// {{RULE_NAME}} — SYNTHESIZED from prose: "{{PROSE_RULE}}"
+// Backend: @typescript-eslint/utils RuleCreator (ESLint 9 flat config, TS-aware).
+// This example bans every call on the global object `{{OBJECT}}` (e.g. console) and
+// SURVIVES aliasing/shadowing by resolving the object through scope — not by text.
+// Edit meta + the create() visitor for your rule; keep the scope resolution.
+import { ESLintUtils, ASTUtils, type TSESTree, type TSESLint } from "@typescript-eslint/utils";
+
+const createRule = ESLintUtils.RuleCreator(
+  (name) => `{{DOCS_URL_BASE}}/${name}.md`,
+);
+
+type Options = [];
+type MessageIds = "{{MESSAGE_ID}}";
+
+export default createRule<Options, MessageIds>({
+  name: "{{RULE_NAME}}",
+  meta: {
+    type: "problem", // "problem" | "suggestion" | "layout"
+    docs: { description: "{{RULE_DESC}}" },
+    schema: [], // no options; add JSON-Schema entries here if create() reads options
+    messages: {
+      {{MESSAGE_ID}}: "{{MESSAGE_TEXT}}", // may use {{ data }} placeholders, e.g. {{ method }}
+    },
+  },
+  defaultOptions: [],
+  create(context) {
+    const sourceCode = context.sourceCode; // ESLint 9; falls back to getSourceCode() on 8
+
+    // Does identifier `id` (looked up from `scope`) ultimately refer to the GLOBAL
+    // `{{OBJECT}}`? Follows one alias hop (`const c = {{OBJECT}}`) and rejects a local
+    // shadow (`const {{OBJECT}} = {...}`). This is the difference between a sound rule
+    // and a name-scan that leaks on `const c = {{OBJECT}}; c.log()`.
+    function refersToGlobal(scope: TSESLint.Scope.Scope, id: TSESTree.Identifier): boolean {
+      const variable = ASTUtils.findVariable(scope, id.name);
+      if (!variable) return id.name === "{{OBJECT}}"; // unresolved => the real global
+      if (variable.defs.length === 0) return id.name === "{{OBJECT}}"; // global ref, unshadowed
+      if (variable.defs.length === 1) {
+        const def = variable.defs[0];
+        if (
+          def.node.type === "VariableDeclarator" &&
+          def.node.init &&
+          def.node.init.type === "Identifier"
+        ) {
+          return refersToGlobal(scope, def.node.init); // alias hop
+        }
+      }
+      return false; // shadowed by a local of another shape
+    }
+
+    return {
+      // Match the CALL SHAPE ({{OBJECT}}.<method>()), not the source text.
+      "CallExpression > MemberExpression.callee"(node: TSESTree.MemberExpression) {
+        if (node.object.type !== "Identifier") return; // window.console.* — see synthesize.md
+        if (node.property.type !== "Identifier") return; // computed obj[x]() — decide explicitly
+        const scope = sourceCode.getScope(node);
+        if (refersToGlobal(scope, node.object as TSESTree.Identifier)) {
+          context.report({
+            node,
+            messageId: "{{MESSAGE_ID}}",
+            data: { method: node.property.name },
+          });
+        }
+      },
+    };
+  },
+});
+
+// ── When to reach for TS TYPE INFO instead of syntax ─────────────────────────
+// The above is purely SYNTACTIC (no type checker needed). Use type info only when
+// the intent is about TYPES, not shapes — e.g. "no floating promises", "no `any`
+// flowing into fetch". Then:
+//   const services = ESLintUtils.getParserServices(context); // needs parserOptions.project
+//   const checker = services.program.getTypeChecker();
+//   const tsNode  = services.esTreeNodeToTSNodeMap.get(node);
+//   const type    = checker.getTypeAtLocation(tsNode);
+// Type-aware rules are ~10x slower and require a tsconfig `project` — don't use them
+// for a ban that a selector + scope already expresses soundly.

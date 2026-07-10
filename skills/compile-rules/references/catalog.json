@@ -1,0 +1,338 @@
+{
+  "$comment": "DATA, not prose. Tier-(c) of the reuse ladder looks this up per run; do NOT re-research from memory. Pin `npm@pinnedVersion` in the install set. Versions are latest-known as of 2026-07; all entries support ESLint 9 flat config. `keyRules` are prefixed with the plugin's config namespace. Match `domain`/`whenToUse` to the prose rule by MEANING. Always read `knownFalsePositives` before shipping at `error`; noisy plugins -> `warn` or scope with a `files` override.",
+  "plugins": [
+    {
+      "plugin": "typescript-eslint",
+      "npm": "typescript-eslint",
+      "pinnedVersion": "8.63.0",
+      "domain": "typescript-correctness",
+      "keyRules": [
+        "@typescript-eslint/no-explicit-any",
+        "@typescript-eslint/no-non-null-assertion",
+        "@typescript-eslint/no-floating-promises",
+        "@typescript-eslint/no-unused-vars",
+        "@typescript-eslint/consistent-type-imports",
+        "@typescript-eslint/no-unsafe-argument",
+        "@typescript-eslint/await-thenable",
+        "@typescript-eslint/no-misused-promises"
+      ],
+      "whenToUse": "Any TS-specific ban: 'no as any', 'no !', 'no unused', 'always await promises', 'type-only imports'. The meta-package bundles parser+plugin. Type-aware rules (no-floating-promises, no-misused-promises, await-thenable) require languageOptions.parserOptions.projectService or a tsconfig project.",
+      "knownFalsePositives": "Type-aware rules need type info configured or they silently do nothing (a leak). no-floating-promises flags intentionally fire-and-forget calls; use `void expr` to acknowledge. no-explicit-any won't catch implicit any.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "import",
+      "npm": "eslint-plugin-import",
+      "pinnedVersion": "2.32.0",
+      "domain": "import-hygiene",
+      "keyRules": [
+        "import/no-restricted-paths",
+        "import/no-cycle",
+        "import/no-extraneous-dependencies",
+        "import/no-default-export",
+        "import/order",
+        "import/no-relative-packages",
+        "import/no-self-import"
+      ],
+      "whenToUse": "Directional layer bans ('ui may not import infra' -> no-restricted-paths zones), cycle detection, banning default exports repo-wide, enforcing import ordering, catching deps used but not in package.json.",
+      "knownFalsePositives": "Flat-config support works but resolver setup is fiddly; for a clean ESLint 9 flat setup prefer the drop-in fork eslint-plugin-import-x@4 (same rule names). no-cycle is O(n) slow on big graphs. no-extraneous-dependencies mis-flags monorepo hoisted deps unless `packageDir` is set.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "import-x",
+      "npm": "eslint-plugin-import-x",
+      "pinnedVersion": "4.17.1",
+      "domain": "import-hygiene",
+      "keyRules": [
+        "import-x/no-restricted-paths",
+        "import-x/no-cycle",
+        "import-x/no-extraneous-dependencies",
+        "import-x/no-default-export",
+        "import-x/order"
+      ],
+      "whenToUse": "Faster, flat-config-native fork of eslint-plugin-import. Prefer this over `import` on new ESLint 9 flat setups; identical rule semantics with the import-x/ prefix.",
+      "knownFalsePositives": "Same rule-level caveats as eslint-plugin-import (no-cycle cost, resolver config). Do not enable both plugins at once — duplicate diagnostics.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "unicorn",
+      "npm": "eslint-plugin-unicorn",
+      "pinnedVersion": "71.1.0",
+      "domain": "modern-js-style",
+      "keyRules": [
+        "unicorn/no-array-for-each",
+        "unicorn/prefer-node-protocol",
+        "unicorn/prefer-string-slice",
+        "unicorn/no-null",
+        "unicorn/filename-case",
+        "unicorn/prefer-ternary",
+        "unicorn/no-await-expression-member"
+      ],
+      "whenToUse": "Broad modern-idiom nudges: 'use node: protocol', 'prefer for-of', filename casing, 'prefer top-level await'. Cherry-pick keyRules; the `recommended` set is opinionated.",
+      "knownFalsePositives": "Highly opinionated. no-null conflicts with codebases that use null deliberately; no-array-reduce and prevent-abbreviations are widely disabled. Do NOT enable `recommended` wholesale for an existing repo — pick individual rules.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "sonarjs",
+      "npm": "eslint-plugin-sonarjs",
+      "pinnedVersion": "4.1.0",
+      "domain": "bug-detection-cognitive-complexity",
+      "keyRules": [
+        "sonarjs/cognitive-complexity",
+        "sonarjs/no-identical-functions",
+        "sonarjs/no-duplicate-string",
+        "sonarjs/no-all-duplicated-branches",
+        "sonarjs/no-collapsible-if",
+        "sonarjs/prefer-immediate-return"
+      ],
+      "whenToUse": "'Keep functions simple / low complexity', dead-branch and copy-paste detection. cognitive-complexity is the better proxy for 'readable' than cyclomatic max-depth.",
+      "knownFalsePositives": "Complexity is a PROXY, not intent — an agent games the counter by splitting into handleXPart2(). no-duplicate-string flags legit repeated literals (error codes, CSS classes); tune `threshold`. Some rules overlap core ESLint.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "security",
+      "npm": "eslint-plugin-security",
+      "pinnedVersion": "4.0.1",
+      "domain": "security-heuristics",
+      "keyRules": [
+        "security/detect-object-injection",
+        "security/detect-non-literal-fs-filename",
+        "security/detect-child-process",
+        "security/detect-unsafe-regex",
+        "security/detect-eval-with-expression",
+        "security/detect-non-literal-require"
+      ],
+      "whenToUse": "'No eval', 'no child_process with user input', 'no ReDoS regex', tainted fs paths. Good for a coarse security net when the prose says 'avoid dangerous APIs'.",
+      "knownFalsePositives": "VERY NOISY — this is the canonical example. detect-object-injection fires on nearly every `obj[key]` (false-positive rate ~90%+ in practice). Ship at `warn`, or enable only detect-unsafe-regex / detect-eval-with-expression / detect-child-process which are precise. Never gate CI red on detect-object-injection.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "no-secrets",
+      "npm": "eslint-plugin-no-secrets",
+      "pinnedVersion": "2.3.3",
+      "domain": "secret-detection",
+      "keyRules": [
+        "no-secrets/no-secrets"
+      ],
+      "whenToUse": "'No hardcoded secrets/API keys/tokens'. Entropy-based, so it beats a `password` keyword scan (which misses apiKey/token). THE correct map for the secrets rule.",
+      "knownFalsePositives": "Entropy flags long base64/hashes/git SHAs/lockfile hashes and minified strings. Tune `tolerance` and `additionalRegexes`; add `ignoreContent` or ignore test fixtures. Won't catch structured-but-low-entropy secrets (e.g. `AKIA...` short keys) — pair with a dedicated scanner (gitleaks) in CI.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "jsx-a11y",
+      "npm": "eslint-plugin-jsx-a11y",
+      "pinnedVersion": "6.10.2",
+      "domain": "react-accessibility",
+      "keyRules": [
+        "jsx-a11y/alt-text",
+        "jsx-a11y/anchor-is-valid",
+        "jsx-a11y/click-events-have-key-events",
+        "jsx-a11y/no-static-element-interactions",
+        "jsx-a11y/label-has-associated-control"
+      ],
+      "whenToUse": "'Accessible components', 'images need alt', 'interactive elements need keyboard handlers'. JSX only.",
+      "knownFalsePositives": "Static analysis can't see runtime-injected props or custom component semantics; wrapping native elements in your own <Button> defeats it unless you map components. anchor-is-valid conflicts with some router <Link> patterns.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "react",
+      "npm": "eslint-plugin-react",
+      "pinnedVersion": "7.37.5",
+      "domain": "react-correctness",
+      "keyRules": [
+        "react/no-unstable-nested-components",
+        "react/jsx-no-target-blank",
+        "react/no-array-index-key",
+        "react/jsx-key",
+        "react/no-danger"
+      ],
+      "whenToUse": "React-specific bans: 'no dangerouslySetInnerHTML', 'keys on lists', 'no index keys', 'no unstable nested components'. Set settings.react.version.",
+      "knownFalsePositives": "Many rules are redundant with the new JSX transform / TypeScript (prop-types rules obsolete in TS repos). no-array-index-key flags stable lists too.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "react-hooks",
+      "npm": "eslint-plugin-react-hooks",
+      "pinnedVersion": "7.1.1",
+      "domain": "react-hooks-rules",
+      "keyRules": [
+        "react-hooks/rules-of-hooks",
+        "react-hooks/exhaustive-deps"
+      ],
+      "whenToUse": "'Follow the rules of hooks', 'effect deps must be exhaustive'. rules-of-hooks is one of the few genuinely sound, must-have rules.",
+      "knownFalsePositives": "exhaustive-deps is advisory — it can't know a dep is intentionally omitted; teams often set it to `warn`. rules-of-hooks itself is high-precision. v7 ships flat `recommended-latest`.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "promise",
+      "npm": "eslint-plugin-promise",
+      "pinnedVersion": "7.3.0",
+      "domain": "promise-discipline",
+      "keyRules": [
+        "promise/no-return-wrap",
+        "promise/catch-or-return",
+        "promise/always-return",
+        "promise/no-nesting",
+        "promise/prefer-await-to-then"
+      ],
+      "whenToUse": "'Always handle promise rejections', 'prefer async/await over .then'. Syntactic promise hygiene when you don't have type info (else prefer @typescript-eslint/no-floating-promises which is stronger).",
+      "knownFalsePositives": "Non-type-aware, so catch-or-return misses promises passed through variables. always-return flags legit early returns inside then callbacks.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "n",
+      "npm": "eslint-plugin-n",
+      "pinnedVersion": "18.2.1",
+      "domain": "nodejs",
+      "keyRules": [
+        "n/no-process-exit",
+        "n/no-sync",
+        "n/no-deprecated-api",
+        "n/no-unsupported-features/node-builtins",
+        "n/no-missing-import",
+        "n/prefer-node-protocol"
+      ],
+      "whenToUse": "Node rules: 'no process.exit()', 'no sync fs in server code', 'no deprecated APIs', 'stay within the engines range'. Successor to eslint-plugin-node.",
+      "knownFalsePositives": "no-unsupported-features needs an accurate `engines` field or it mis-scopes. no-missing-import trips on subpath exports / TS path aliases without resolver config. no-sync legitimately fires in CLI/build scripts — scope with files.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "eslint-comments",
+      "npm": "@eslint-community/eslint-plugin-eslint-comments",
+      "pinnedVersion": "4.7.2",
+      "domain": "lint-suppression-governance",
+      "keyRules": [
+        "@eslint-community/eslint-comments/no-use",
+        "@eslint-community/eslint-comments/no-unlimited-disable",
+        "@eslint-community/eslint-comments/require-description",
+        "@eslint-community/eslint-comments/no-unused-disable"
+      ],
+      "whenToUse": "'No eslint-disable' / 'don't suppress lint'. THE correct map — pair no-use (or require-description) with linterOptions.noInlineConfig:true so a block /* eslint-disable */ can't silence the governance rule itself (self-suppression taxonomy).",
+      "knownFalsePositives": "no-use blocks ALL inline disables including legitimate one-off escape hatches; require-description is the softer, usually-better choice. Community fork of the archived mysticatea plugin.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "boundaries",
+      "npm": "eslint-plugin-boundaries",
+      "pinnedVersion": "7.0.2",
+      "domain": "architecture-layering",
+      "keyRules": [
+        "boundaries/element-types",
+        "boundaries/no-private",
+        "boundaries/entry-point",
+        "boundaries/no-unknown"
+      ],
+      "whenToUse": "Named architectural layers with an allow/deny matrix: 'features may import shared but not each other', 'nothing imports app internals'. More expressive than no-restricted-imports globs when there are 3+ layers.",
+      "knownFalsePositives": "Requires an explicit settings['boundaries/elements'] classification; mis-tagged folders => silent under-enforcement (a leak). Steep config. For a simple one-way 2-layer ban, import/no-restricted-paths is cheaper.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "perfectionist",
+      "npm": "eslint-plugin-perfectionist",
+      "pinnedVersion": "5.10.0",
+      "domain": "sorting-ordering",
+      "keyRules": [
+        "perfectionist/sort-imports",
+        "perfectionist/sort-objects",
+        "perfectionist/sort-named-imports",
+        "perfectionist/sort-union-types"
+      ],
+      "whenToUse": "'Keep imports/objects/props sorted'. Auto-fixable ordering across imports, objects, types, enums. Supersedes import/order + sort-keys.",
+      "knownFalsePositives": "sort-objects changes semantics when object key order matters (spread precedence, serialization order, DB column order); disable per-file or use partition comments. Enable incrementally with --fix.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "regexp",
+      "npm": "eslint-plugin-regexp",
+      "pinnedVersion": "3.1.1",
+      "domain": "regex-safety-correctness",
+      "keyRules": [
+        "regexp/no-super-linear-backtracking",
+        "regexp/no-unused-capturing-group",
+        "regexp/no-useless-quantifier",
+        "regexp/optimize",
+        "regexp/no-empty-group"
+      ],
+      "whenToUse": "'No catastrophic-backtracking regex (ReDoS)', regex correctness/optimization. no-super-linear-backtracking is a precise ReDoS check — better than security/detect-unsafe-regex.",
+      "knownFalsePositives": "Only sees regex LITERALS, not `new RegExp(userString)` (dynamic patterns invisible). optimize/prefer-* rules are style nudges, not safety.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "vitest",
+      "npm": "@vitest/eslint-plugin",
+      "pinnedVersion": "1.6.22",
+      "domain": "vitest-tests",
+      "keyRules": [
+        "vitest/no-focused-tests",
+        "vitest/no-disabled-tests",
+        "vitest/expect-expect",
+        "vitest/no-identical-title",
+        "vitest/valid-expect"
+      ],
+      "whenToUse": "Vitest repos: 'no .only / focused tests', 'every test has an assertion', 'no skipped tests left in'. no-focused-tests is the sound map for 'no describe.only' (vs a hand-rolled selector).",
+      "knownFalsePositives": "expect-expect misses custom assertion helpers unless listed in assertFunctionNames. This is the official plugin — the older community eslint-plugin-vitest@0.5 is deprecated in its favor.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "jest",
+      "npm": "eslint-plugin-jest",
+      "pinnedVersion": "29.15.4",
+      "domain": "jest-tests",
+      "keyRules": [
+        "jest/no-focused-tests",
+        "jest/no-disabled-tests",
+        "jest/expect-expect",
+        "jest/no-identical-title",
+        "jest/valid-expect",
+        "jest/no-conditional-expect"
+      ],
+      "whenToUse": "Jest repos: same test-hygiene bans as vitest. Use no-focused-tests for 'no fit/fdescribe/.only'.",
+      "knownFalsePositives": "expect-expect misses custom matchers (configure assertFunctionNames). Don't enable alongside the vitest plugin on the same files — overlapping rule ids.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "testing-library",
+      "npm": "eslint-plugin-testing-library",
+      "pinnedVersion": "7.16.2",
+      "domain": "testing-library-queries",
+      "keyRules": [
+        "testing-library/no-debugging-utils",
+        "testing-library/prefer-screen-queries",
+        "testing-library/no-node-access",
+        "testing-library/await-async-queries",
+        "testing-library/prefer-user-event"
+      ],
+      "whenToUse": "React/DOM Testing Library: 'no screen.debug left in', 'query via screen', 'no direct DOM node access', 'await findBy*'. Pick the framework preset (react/vue/etc).",
+      "knownFalsePositives": "Framework-specific — the wrong preset under- or over-fires. no-node-access flags intentional container queries.",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "tailwindcss",
+      "npm": "eslint-plugin-tailwindcss",
+      "pinnedVersion": "4.1.0",
+      "domain": "tailwind-classnames",
+      "keyRules": [
+        "tailwindcss/classnames-order",
+        "tailwindcss/no-contradicting-classname",
+        "tailwindcss/enforces-shorthand",
+        "tailwindcss/no-custom-classname"
+      ],
+      "whenToUse": "'Consistent Tailwind class order', 'no contradicting utilities', 'no unknown classnames'. Reads your tailwind config to validate.",
+      "knownFalsePositives": "Tailwind v4 (CSS-first config) support lags — no-custom-classname mis-flags v4 utilities and arbitrary values; verify the plugin version matches your Tailwind major. classnames-order overlaps prettier-plugin-tailwindcss (pick one).",
+      "eslint9FlatConfig": true
+    },
+    {
+      "plugin": "drizzle",
+      "npm": "eslint-plugin-drizzle",
+      "pinnedVersion": "0.2.3",
+      "domain": "drizzle-orm-safety",
+      "keyRules": [
+        "drizzle/enforce-delete-with-where",
+        "drizzle/enforce-update-with-where"
+      ],
+      "whenToUse": "Drizzle ORM: 'never delete/update without a where clause' (prevents wiping a whole table). Narrow but high-value data-safety net.",
+      "knownFalsePositives": "Only two rules and they key on the drizzle db object name — configure drizzleObjectName or they match nothing (silent leak). Won't see queries built through wrapper helpers.",
+      "eslint9FlatConfig": true
+    }
+  ]
+}

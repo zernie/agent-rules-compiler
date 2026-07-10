@@ -1,0 +1,182 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/zernie/agent-rules-compiler/rules.lock.schema.json",
+  "title": "rules.lock.json",
+  "description": "Manifest of a compile-rules run: one entry per atomic prose rule extracted from a CLAUDE.md / AGENTS.md / .cursorrules, recording how it was routed (map/configure/synthesize/hook/declare), the emitted artifact, its gate result, and the dry-run hit count. Re-runs diff prose against this file to stay idempotent.",
+  "type": "array",
+  "items": { "$ref": "#/$defs/entry" },
+
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proseText", "sourceFile", "sourceLine",
+        "surface", "bucket", "artifact", "status",
+        "gate", "knownMisses", "dryRunHits", "compiledAt"
+      ],
+      "properties": {
+        "proseText": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The atomic rule, quoted VERBATIM incl. any qualifiers ('unless genuinely necessary'). Never truncated."
+        },
+        "sourceFile": {
+          "type": "string",
+          "description": "Repo-relative path the rule came from, e.g. 'CLAUDE.md' or 'packages/api/AGENTS.md'."
+        },
+        "sourceLine": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-indexed line of proseText in sourceFile (for the idempotent prose<->manifest diff)."
+        },
+        "surface": {
+          "enum": ["ast", "imports", "vcs", "process", "deps", "docs"],
+          "description": "Classifier IR surface (classify.md). ast/imports -> ESLint ladder; vcs/process/deps -> hook; docs -> declare."
+        },
+        "ir": {
+          "$ref": "#/$defs/ir",
+          "description": "Optional: the full classifier IR, kept for re-run diffing and audit."
+        },
+        "bucket": {
+          "enum": ["map", "configure", "synthesize", "hook", "declare"],
+          "description": "Routing decision. map/configure/synthesize = ESLint ladder tiers; hook = git/fs/shell guard; declare = honest prose residue."
+        },
+        "artifact": {
+          "oneOf": [
+            { "$ref": "#/$defs/configArtifact" },
+            { "$ref": "#/$defs/ruleModuleArtifact" },
+            { "$ref": "#/$defs/hookArtifact" },
+            { "type": "null" }
+          ],
+          "description": "The emitted enforcement. config/rule-module shapes match scripts/gate.mjs; hook for the hook bucket; null for declare."
+        },
+        "status": {
+          "enum": ["shipped", "advisory", "declared"],
+          "description": "shipped = enforced at error, passed its gate; advisory = emitted at warn (intent not statically decidable); declared = stays prose / human review (incl. gate-downgraded)."
+        },
+        "gate": { "$ref": "#/$defs/gate" },
+        "knownMisses": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Failure-taxonomy classes this artifact is known NOT to catch, e.g. 'name-based miss: const c=console; c.log()', 'aliased import', 'command obfuscation'. Empty [] = none known."
+        },
+        "dryRunHits": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Violations found by dry-run.mjs against the real repo. 0 on a rule the CLAUDE.md complains about = probable silent leak (flagged). -1 is NOT allowed; use null-status/declared if not run."
+        },
+        "dryRunFlags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Optional signals from dry-run.mjs, e.g. 'SILENT-LEAK: zero hits', 'MANY HITS (42>25): baseline error-on-new'."
+        },
+        "compiledAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO-8601 timestamp of when this entry was (re)compiled."
+        }
+      }
+    },
+
+    "ir": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["surface", "polarity", "target"],
+      "properties": {
+        "surface": { "enum": ["ast", "imports", "vcs", "process", "deps", "docs"] },
+        "polarity": { "enum": ["forbid", "require"] },
+        "target": { "type": "string", "description": "The concrete thing the rule keys on: console.log, main branch, as-any cast, ..." },
+        "exceptions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Qualifier clauses kept verbatim ('unless genuinely necessary'). A non-empty list usually means the rule is conditional -> often declare."
+        },
+        "language": { "enum": ["ts", "js", "shell", "any", "other"] }
+      }
+    },
+
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["selfTest", "gold"],
+      "properties": {
+        "selfTest": {
+          "type": "boolean",
+          "description": "Did the author's own test pass (RuleTester for synthesize; block/allow smoke for hook)? Necessary, NOT sufficient."
+        },
+        "gold": {
+          "type": "boolean",
+          "description": "Did the INDEPENDENT prose-derived gold set pass at P=R=1 (gate.mjs)? false => must downgrade to declare with a counterexample."
+        },
+        "precision": { "type": "number", "minimum": 0, "maximum": 1, "description": "Optional: measured precision on the gold set." },
+        "recall": { "type": "number", "minimum": 0, "maximum": 1, "description": "Optional: measured recall on the gold set." },
+        "counterexample": {
+          "$ref": "#/$defs/counterexample",
+          "description": "Present ONLY when gold=false: the gold case that broke the artifact, so the downgrade is auditable."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "gold": { "const": false } } },
+          "then": { "required": ["counterexample"] }
+        }
+      ]
+    },
+
+    "counterexample": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["code", "label"],
+      "properties": {
+        "kind": { "type": "string", "description": "Miss class, e.g. 'MISS' (missed a violation), 'FALSE_POSITIVE', 'CRASH'." },
+        "code": { "type": "string", "description": "The gold case source that broke the artifact." },
+        "label": { "enum": ["violating", "compliant"], "description": "What the gold case actually is." },
+        "note": { "type": "string" }
+      }
+    },
+
+    "configArtifact": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["type", "ruleId"],
+      "properties": {
+        "type": { "const": "config" },
+        "ruleId": { "type": "string", "description": "Stock or meta rule id, e.g. 'no-console', 'no-restricted-syntax', '@typescript-eslint/no-explicit-any'." },
+        "options": { "description": "The severity+options entry, e.g. ['error',{selector:'...',message:'...'}]." },
+        "files": { "type": "array", "items": { "type": "string" }, "description": "Optional flat-config files glob scope, e.g. ['src/domain/**']." },
+        "plugin": { "type": "string", "description": "Optional npm package to install if ruleId comes from a plugin." },
+        "divergence": { "type": "boolean", "description": "true if the repo already had this rule off/absent while the prose demanded it." }
+      }
+    },
+
+    "ruleModuleArtifact": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["type", "modulePath", "slug"],
+      "properties": {
+        "type": { "const": "rule-module" },
+        "modulePath": { "type": "string", "description": "Path to the synthesized rule module, e.g. './generated/no-x.js' or a compiled .ts." },
+        "slug": { "type": "string", "description": "Local rule slug; loads as local/<slug> (see scaffold-local-plugin.mjs)." },
+        "testPath": { "type": "string", "description": "Optional path to the author RuleTester test." },
+        "goldPath": { "type": "string", "description": "Optional path to the independent gold set JSON." }
+      }
+    },
+
+    "hookArtifact": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["type", "hookType", "path"],
+      "properties": {
+        "type": { "const": "hook" },
+        "hookType": {
+          "enum": ["PreToolUse", "pre-commit", "pre-push", "commit-msg", "husky"],
+          "description": "Which hook surface the guard installs into (classify.md vcs/process/deps)."
+        },
+        "path": { "type": "string", "description": "Path to the hook script, e.g. '.husky/pre-push' or '.claude/hooks/no-push-protected.sh'." },
+        "routedToVigiles": { "type": "boolean", "description": "true if the deep git/shell danger case was routed to vigiles (github.com/zernie/vigiles) instead of an inline grep hook." },
+        "integrityGuard": { "type": "boolean", "description": "true if this hook is the enforcement-integrity guard (freezes lint config / hooks dir / suppressions baseline)." }
+      }
+    }
+  }
+}

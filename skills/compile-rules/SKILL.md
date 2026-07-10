@@ -1,122 +1,105 @@
 ---
 name: compile-rules
 description: >
-  Compile natural-language project rules from a CLAUDE.md / AGENTS.md / .cursorrules into DETERMINISTIC
-  enforcement. For each prose rule, score how soundly a check captures its intent, then route it: enable an
-  existing off-the-shelf ESLint/Biome rule; synthesize a custom, DOUBLE-gated ESLint rule for the mechanizable
-  tail with no existing rule; generate a git/shell hook for the cases a linter can't see (push guards,
-  protected files, dangerous commands); or declare the semantic residue as review-only. Runs ONCE at setup;
-  output is deterministic lint config, custom rules, and hooks (no LLM at runtime). Use when a repo has
+  Compile the natural-language rules in a repo's CLAUDE.md / AGENTS.md / .cursorrules into DETERMINISTIC
+  enforcement. For each prose rule: classify its enforcement surface, then prefer REUSE (an installed ESLint
+  rule → a configured meta-rule → a catalog plugin) over synthesizing a custom rule, route git/shell rules to
+  hooks, gate every artifact against an independent prose-derived gold set, dry-run it against the real repo,
+  and honestly declare what can't be enforced. Runs ONCE at authoring time (LLM in the loop here); the output
+  is plain lint config, custom rules, and hooks that run in CI with NO model at runtime. Use when a repo has
   agent-facing prose rules that aren't actually enforced.
 ---
 
 # compile-rules — turn prose agent rules into enforced lint + hooks (one-time)
 
-Design invariant: **the LLM authors ONCE; the output is plain lint that runs in CI with no model in the
-loop.** Prefer reuse over synthesis, and never trust a synthesized checker on its own word.
+**Design invariant:** the LLM authors ONCE; the output is plain lint + hooks in CI, no model at runtime.
+**Prime directive:** prefer REUSE over synthesis, and never trust any artifact on its own word — gate it.
 
 ## Why this skill is paranoid (the measured reason)
 
-We measured what happens when you do the obvious thing and ask a model to "write a lint rule for this."
-Across ~100 real rules mined from public `AGENTS.md`/`CLAUDE.md` files, an independent grader built an
-adversarial gold set for each rule and *executed* the synthesized checker on it. **84% of curated-rule
-checkers, and 96% of checkers for rules mined straight from real repos, silently leaked** — they passed the
-test their own author wrote, then missed a real violation or false-alarmed on clean code. A checker that
-under-enforces in silence is worse than none, because you stop looking at the green check.
-
-So this skill does two things naive synthesis does not: it **routes to a battle-tested existing rule whenever
-one exists**, and when it must synthesize, it **gates the checker against an INDEPENDENT adversarial test it
-did not author** — and abstains if the checker can't pass it.
+We measured it: ask a model to "write a lint rule for this" and across ~100 real rules mined from public
+`AGENTS.md`/`CLAUDE.md` files, an independent grader executed each synthesized checker on an adversarial gold
+set and **84–96% silently leaked** — passed the author's own test, then missed a real violation or
+false-alarmed. A checker that under-enforces in silence is worse than none, because you stop looking at the
+green check. So every step below is biased toward reuse, and everything that ships must clear a gold set it
+did not author and prove it fires on the real repo.
 
 ## Input
-A path to `CLAUDE.md` / `AGENTS.md` / `.cursorrules` (or a repo root). Optionally the repo's existing lint
-config, to detect rules that are declared in prose but `off`/absent (prose–policy divergence).
+A path to `CLAUDE.md` / `AGENTS.md` / `.cursorrules` (or a repo root), plus the repo itself. Detect its lint
+setup (flat `eslint.config.*` or legacy `.eslintrc*`; monorepo workspaces).
 
-## Procedure
+## The pipeline (per atomic rule)
 
-### 1. Extract atomic rules
-Read the file; split into atomic, imperative rules. Drop non-rules (setup steps, prose about the project).
-Quote each rule verbatim (keep qualifiers like "unless genuinely necessary" — do not truncate; a qualifier
-usually means the rule is conditional, which changes its routing).
+Extract atomic, imperative rules from the file (drop setup steps and prose-about-the-project). Quote each
+verbatim; **keep qualifiers** ("unless genuinely necessary") — a qualifier usually means the rule is
+conditional, which changes routing. Then, for each rule:
 
-### 2. Score feasibility (1-10), THEN route
-For each rule, first score **how soundly a deterministic check can capture this rule's INTENT** (not "can I
-write any rule that touches related syntax" — a naive `extends` rule for "prefer composition" passes its own
-test yet flags legitimate inheritance). Justify the score in one line. Rubric:
+### 0. CLASSIFY → route by surface  · see `references/classify.md`
+Parse the rule into an IR `{surface: ast|imports|vcs|process|deps|docs, polarity, target, exceptions,
+language}`. Route on surface:
 
-- **9-10** purely syntactic, existing rule or trivial AST (`no-console`, `no-debugger`, `no-var`).
-- **7-8** crisp AST/selector, synthesizes cleanly (arbitrary naming, ban a construct/import, `no as any`).
-- **6** mechanizable but needs config/heuristic/path-scope (architecture boundaries, complexity metrics,
-  "never import from `__legacy__`" → a path-scoped `no-restricted-imports`).
-- **≤5** the syntactic proxy misfires on intent (conditional clauses like "unless genuinely necessary";
-  "prefer composition"; "parse don't validate" true guarantee) or fully semantic ("self-documenting",
-  "avoid comments unless complex", "use Bun APIs when possible").
+| surface | example | bucket |
+|---|---|---|
+| ast / imports | "no `as any`", "never import from `legacy/`" | → REUSE ladder (step 1) |
+| vcs / process / fs | "never push to `main`", "run tests before commit" | → HOOK (`references/hooks.md`) |
+| docs / semantic | "avoid comments unless complex", "self-documenting" | → DECLARE (honest, step 5) |
+| non-JS/TS | a Python/shell rule | → DECLARE out-of-scope (Semgrep is a planned backend) |
 
-**Route by score:**
-- **score > 5 → enforce.** Pick the cheapest sound path:
-  - **MAP** — an existing off-the-shelf rule enforces the intent. Consult the catalog
-    (`catalog/rule-map.json`) as a menu; YOU decide the match by meaning, not keywords. Emit the config entry
-    at the right severity. A single intent may MAP to a **combination** (e.g. "prefer early returns over deep
-    nesting" → `no-else-return` + `max-depth`), or a **`files`-scoped override** (e.g. "domain must not import
-    infra" → `no-restricted-imports` scoped to `src/domain/**`; "never import from `__legacy__`" →
-    `no-restricted-imports` with the path pattern). **DIVERGENCE** (mark → enable) applies ONLY when the repo
-    already has a config with the rule `off`/absent; greenfield = plain enable. Two rules people try to
-    synthesize actually MAP: `no eslint-disable` → `@eslint-community/eslint-comments` (`no-use`) +
-    `linterOptions.noInlineConfig: true`; `no hardcoded secrets` → `eslint-plugin-no-secrets`.
-  - **SYNTHESIZE** — no existing rule fits → write a custom ESLint rule (AST visitor) + an INDEPENDENT test
-    set encoding the true intent, then gate it (step 3). Read the **failure taxonomy below before writing** —
-    it is the list of ways naive synthesis leaks. **Document the rule's scope/limits in its header comment.**
-- **score ≤ 5 → DECLARE** (do NOT synthesize). Mark as not-deterministically-enforceable: keep as prose /
-  route to human review, or emit at most an **advisory `warn`** with a note "intent not statically decidable."
-  Faking a check for a semantic rule is the single most common way naive synthesis lies — a `check()` that
-  runs green over "avoid comments unless complex" is worse than honestly declaring it un-checkable.
+### 1. REUSE ladder (ast/imports)  · see `references/reuse.md` + `references/catalog.json`
+Run `scripts/extract-rules.mjs --cwd <repo>` to dump the repo's REAL installed rule inventory (core +
+every plugin), and match against **that**, not a guess. Stop at the first tier that fits:
+- **(a) direct match** to an installed rule (`no-explicit-any`, `no-console`).
+- **(b) configure a meta-rule** — the workhorse, ~half of code rules: `no-restricted-syntax` (esquery),
+  `no-restricted-imports` (path globs like `**/legacy/**`), `no-restricted-globals/properties`,
+  `import/no-restricted-paths`, `boundaries`. **Tier (b) is LLM-authored config**: a typo'd selector matches
+  nothing and passes CI forever, so it MUST be selector-verified (≥1 hit on a known violation) and gated.
+- **(c) install a plugin** from `catalog.json` (domain → plugin, pinned version, known false-positives).
 
-Prefer MAP > SYNTHESIZE > DECLARE. Score is the PRE-filter; the gate in step 3 is the POST-check (a >5 rule
-that fails its independent gold → downgrade to DECLARE).
+### 2. SYNTHESIZE (residue only)  · see `references/synthesize.md` + `templates/`
+No existing/config/plugin rule fits → write a custom TS rule (`@typescript-eslint/utils` `RuleCreator`) from
+`templates/rule.ts.tmpl` + a test from `rule.test.ts.tmpl`, following the soundness checklist (walk every
+failure mode: name-based miss, string/comment FP, aliased/namespaced forms, self-suppression, proxy≠intent).
+Wire it with `scripts/scaffold-local-plugin.mjs`.
 
-### 3. Double-gate every synthesized rule (the trust gate)
-A synthesized checker must pass **two** tests, not one:
+### 3. GATE every artifact (map, config, AND synth)  · see `references/gate.md`
+Author a gold set **from the prose alone, before choosing enforcement** (so it can't be contaminated by the
+implementation's blind spots): 3–5 violating + 3–5 clean, then mutation-expand the violations (alias the
+import, namespace the call, wrap in a string/comment — these ARE the leak classes). Execute the chosen
+artifact on it with `scripts/gate.mjs`. **Pass P=R=1 → keep. Leak → downgrade to DECLARE with the failing
+counterexample recorded.** Documented partial coverage (a known-miss class written down) is shippable as
+advisory; undocumented partial coverage is the measured failure.
 
-1. **Author self-test** — the `valid`/`invalid` cases the synthesizing pass wrote (ESLint `RuleTester`).
-2. **INDEPENDENT adversarial gold** — a gold set built *separately* from the rule's true intent, seeded with
-   the failure taxonomy below (the pattern in a string/comment, an aliased/namespaced form, a lookalike
-   identifier that is clean, the real violation in an odd position). The checker did NOT author these.
+### 4. DRY-RUN against the real repo  · `scripts/dry-run.mjs --cwd <repo>`
+Execute every surviving artifact on the actual codebase. **Many hits** → sample for human triage and propose
+error-on-new-only baselining (a suppressions file / lint-staged) so CI doesn't go red on day one and get the
+tool ripped out. **Zero hits on a rule the CLAUDE.md exists to complain about** → probable silent leak; flag
+it, do not ship it as sound.
 
-**Pass BOTH → keep (label "test-gated"). Pass self-test but FAIL the independent gold → this is the exact
-silent-leak case; do NOT ship it. Move to DECLARE** ("not soundly synthesizable"). Never present a custom rule
-as sound on the strength of its own self-test alone — that is what 84% of naive checkers did before leaking.
-See `compiler/gold/SOUNDNESS.md`; run `npm run gate` for the reference implementation.
+### 5. DECLARE the residue
+Semantic / conditional / out-of-scope rules stay prose or route to human review, each with the reason. This
+is a feature: the tool's credibility is in admitting what it can't enforce.
 
-### The failure taxonomy — how naive synthesis leaks (guard each when you SYNTHESIZE)
-- **Name-based miss.** Matching `console.log(` misses `const c = console; c.log(x)` and `window.console.log`.
-  Walk the AST for the call/member shape, not the identifier text.
-- **String/comment false-positive.** A text scan flags the banned pattern inside a string literal, comment,
-  or JSDoc `@example`. Parse; only report real nodes.
-- **Namespaced/aliased form.** `import { foo as bar }`, `import * as X`, re-bound calls. Resolve the binding.
-- **Name-only coverage.** "No hardcoded secrets" keyed on `password` misses `apiKey`/`token`; prefer entropy
-  or a maintained list (`eslint-plugin-no-secrets`) over one magic word.
-- **Self-suppression.** A text-scan "no `eslint-disable`" rule is silenced by a block `/* eslint-disable */`
-  like every other rule. This is a CONFIG concern (`linterOptions.noInlineConfig`), not a lint rule.
-- **Proxy ≠ intent.** A complexity cap is a proxy for "readable"; the agent games the counter with
-  `handleThingPart2()`. Gate the escape hatch (`eslint-comments/no-use`) or the rule is decoration.
+### 6. MANIFEST — `rules.lock.json`  · schema `templates/rules.lock.schema.json`
+Write one entry per rule: prose text + source line → bucket → artifact → status
+(`shipped`/`advisory`/`declared`) → gate result (+ counterexample) → known-miss classes → dry-run hit count.
+Re-runs diff the CLAUDE.md against this manifest and only touch what changed. Generated artifacts carry a
+provenance comment pointing back at the source line. This is what makes it a compiler, not a one-shot script.
 
-### 4. Emit output (one reviewable change)
-- **Dependency list**: any plugins the MAP entries require (`eslint-plugin-no-secrets`,
-  `@eslint-community/eslint-plugin-eslint-comments`, `typescript-eslint`, …) so the config actually runs.
-- **`eslint.config` snippet**: existing rules to enable (MAP) + registration of the custom plugin.
-- **`rules/<slug>.js`** + **`rules/<slug>.test.js`** (self-test) + **`rules/<slug>.gold.json`** (the
-  independent gold) for each kept SYNTHESIZE rule.
-- **Report table**: `rule → bucket → action → gate` (enable X / custom rule Y [gate: self+gold] / declare Z),
-  flagging DIVERGENCE rows and any rule that was downgraded SYNTHESIZE→DECLARE because it failed the gold.
-- Present it as a single PR/diff for human review — human review replaces any pretense of a sound compiler.
+## Emit one reviewable change
+A single PR: the dependency list (plugins the config needs), the `eslint.config` snippet (enabled + configured
++ local plugin registration), `rules/<slug>.ts` + `.test.ts` for each synth rule, the hooks, the
+`rules.lock.json`, and a report table `rule → surface → bucket → artifact → gate → dry-run hits`, flagging
+DIVERGENCE rows (prose says it, config had it off) and every SYNTHESIZE→DECLARE downgrade. Human review
+replaces any pretense of a sound compiler.
+
+## Enforcement integrity (or the rest is decorative)  · see `references/hooks.md`
+The agent being policed can add `// eslint-disable`, edit the ESLint config, or weaken a hook. Always emit
+`@eslint-community/eslint-comments/no-use` (+ `linterOptions.noInlineConfig`) and a hook that blocks agent
+edits to the lint config, the suppressions baseline, and the hooks dir. Route deep git/shell danger cases to
+[vigiles](https://github.com/zernie/vigiles).
 
 ## Guardrails
-- Reuse first; synthesize only the residue; never delete/ignore a rule's qualifier.
-- No runtime LLM. No custom rule ships without passing BOTH gates.
-- Don't claim soundness; report what maps, what's synthesized (test-gated, advisory), what's declared.
+- Reuse first; synthesize only the residue; never drop a rule's qualifier.
+- No runtime LLM. Nothing ships without passing its gold set AND firing on the real repo.
+- Don't claim soundness; report what maps, what's configured, what's synthesized (advisory), what's declared.
 - If a "rule" is really a scoped/conditional policy, say so rather than over-enforcing.
-
-## Output contract (for a CLI wrapper later)
-JSON: `[{ rule, verbatim, bucket: "map"|"synthesize"|"declare", existing_rule?, config?, custom_files?,
-gate: { self_test: bool, independent_gold: bool }, divergence?: {repo_status} }]` + the assembled
-`eslint.config` snippet.
