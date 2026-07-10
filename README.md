@@ -44,16 +44,31 @@ check can capture the *intent* (1–10), then route it:
 | **Hook** | touches git, the filesystem, or the shell — a linter can't see it | a pre-commit / `PreToolUse` / CI guard |
 | **Semantic** | genuinely un-checkable ("single responsibility", "self-documenting") | leave it as prose, and say so |
 
-### The trust gate (why synthesis doesn't lie to you)
+### The two-stage trust gate (why synthesis doesn't lie to you)
 
 A model asked to write a lint rule from a sentence will write *something* and
-confidently pass the test it also wrote. A naive "no `console.log`" checker waves
-through `window.console.log(...)`; a naive "no `eslint-disable`" rule suppresses
-*itself*. So a synthesized checker is paired with an **independently generated
-self-test**, and if it can't demonstrably pass a test it didn't author, it
-**abstains** — downgrades to advisory rather than shipping false confidence. A
-guardrail that silently under-enforces is worse than none, because you stop
-watching. See `compiler/gold/SOUNDNESS.md`.
+confidently pass the test it also wrote. We measured how often that checker is
+actually sound: across ~100 rules mined from real `AGENTS.md`/`CLAUDE.md` files,
+an independent grader executed each synthesized checker on an adversarial gold
+set, and **84–96% leaked** — passed their own test, then missed a real violation
+or false-alarmed on clean code. A naive "no `console.log`" checker waves through
+`window.console.log(...)`; a naive "no `eslint-disable`" rule false-flags the
+phrase inside a comment.
+
+So a synthesized checker has to clear **two** gates, not one:
+
+1. **Self-test** — the cases the synthesizing pass wrote (ESLint `RuleTester`).
+2. **Independent gold** — the rule is *executed* against an adversarial gold set
+   it did not author (`compiler/gold/`), seeded with the failure taxonomy
+   (aliased/namespaced calls, the pattern inside a string or comment, clean
+   lookalikes). Precision and recall must be 1.0.
+
+Pass both → ship (labeled "test-gated"). **Pass the self-test but leak on the
+gold → abstain** and downgrade to advisory — that is the exact silent-leak case.
+`npm run gate` demonstrates it live: the synthesized `no-eslint-disable` checker
+passes its own self-test, then Stage 2 catches it false-flagging a prose mention
+of "eslint-disable" in a comment and abstains it. A single-stage gate would have
+shipped that. See `compiler/gold/SOUNDNESS.md`.
 
 ### Hooks route to vigiles
 
