@@ -25,14 +25,9 @@ claude plugin marketplace add zernie/agent-rules-compiler
 claude plugin install agent-rules-compiler
 ```
 
-Then, in a repo with an unenforced `CLAUDE.md`:
-
-```
-/agent-rules-compiler:compile-rules
-```
-
-You get one reviewable PR: the ESLint changes, any custom rules with their
-tests, the hooks, and a table saying what got enforced and what couldn't.
+Then run `/agent-rules-compiler:compile-rules` in a repo with an unenforced
+`CLAUDE.md`. You get one reviewable PR — the ESLint changes, any custom rules
+with their tests, the hooks, and a table of what got enforced and what couldn't.
 
 ## What each rule becomes
 
@@ -66,15 +61,11 @@ See it live: `cd compiler && npm run gate`.
 
 ## Dig in
 
-```bash
-cd compiler && npm install
-npm run demo   # compile the sample corpus and run the emitted rules
-npm run gate   # the two-stage trust gate
-```
-
-- `compiler/gold/` — the soundness gold set · `SOUNDNESS.md` — sound vs leaky
-- `skills/compile-rules/SKILL.md` — the full pipeline (classify → reuse →
-  synthesize → gate → dry-run → manifest)
+The runnable reference is in `compiler/`: `npm run demo` compiles the sample
+corpus and runs the emitted rules, and `npm run gate` runs the two-stage trust
+gate live. Start with `compiler/gold/` (the soundness gold set — see
+`SOUNDNESS.md` for what's sound vs leaky) and `skills/compile-rules/SKILL.md`
+(the full pipeline: classify → reuse → synthesize → gate → dry-run → manifest).
 
 For dangerous-shell-command rules the output points you at a sibling project,
 [vigiles](https://github.com/zernie/vigiles) — a suggestion, not a dependency.
