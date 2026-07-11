@@ -76,10 +76,8 @@ npm run gate   # the two-stage trust gate
 - `skills/compile-rules/SKILL.md` — the full pipeline (classify → reuse →
   synthesize → gate → dry-run → manifest)
 
-Related: for the hardest case — deciding whether an arbitrary shell command is
-`rm -rf` in disguise, which a `grep` hook can't do safely — the report points
-you at the sibling project [vigiles](https://github.com/zernie/vigiles). That's
-a suggestion in the output, **not a dependency**; this tool has none on it.
+For dangerous-shell-command rules the output points you at a sibling project,
+[vigiles](https://github.com/zernie/vigiles) — a suggestion, not a dependency.
 
 > **Status: early (v0.1).** Installs and runs as a Claude Code plugin today.
 > Issues and PRs welcome.
