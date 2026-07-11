@@ -1,21 +1,28 @@
 # agent-rules-compiler
 
-Compile the natural-language rules in your `CLAUDE.md` / `AGENTS.md` into
-**deterministic enforcement** — an ESLint rule, a git/shell hook, or an honest
-"this one has to stay prose."
+**Your `CLAUDE.md` / `AGENTS.md` rules are suggestions. This turns them into gates.**
 
-A coding agent treats prose as a suggestion. A lint rule or a hook is a gate it
-can't merge or run past. This tool does the one-time translation: it reads each
-rule once, at authoring time, and emits enforcement you can commit. There is **no
-model in your CI** afterwards — just plain ESLint and hooks.
+A coding agent treats prose as advice it can ignore. A lint rule or a git hook
+is something it can't merge or run past. This tool reads each rule once, at
+authoring time, and emits the enforcement you commit — ESLint config, custom
+rules, hooks. After that there's **no model in your CI**, just plain lint and
+hooks.
 
 > Background: [Prose Isn't Policy: Stop Writing CLAUDE.md Rules](https://zernie.com/blog/stop-writing-claude-md-rules).
 
-> **Status: early (v0.1).** It installs and runs as a Claude Code plugin today;
-> the reference compiler under `compiler/` is where the synthesis + trust-gate
-> logic lives. Rough edges expected — issues and PRs welcome.
+## Why bother
 
-## Install (Claude Code plugin)
+- **~84% of the rules people write for their agents are actually enforceable** —
+  they're just left as text the model is free to skip. (From mining 252 rules
+  across 20 public repos.)
+- **A model asked to "write a lint rule for this" is wrong 84–96% of the time** —
+  it writes a checker, passes the test it also wrote, then misses the real
+  violation. This tool measures that and **abstains instead of shipping a false
+  green** (see below).
+- **One-time compile, zero runtime cost.** The LLM runs once, here. Your CI is
+  plain ESLint + hooks — nothing to pay for, nothing to trust at merge time.
+
+## Quickstart
 
 ```bash
 claude plugin marketplace add zernie/agent-rules-compiler
@@ -28,87 +35,72 @@ Then, in a repo with an unenforced `CLAUDE.md` / `AGENTS.md`:
 /agent-rules-compiler:compile-rules
 ```
 
-It reads each rule, routes it (below), and writes the enforcement into your
-ESLint config, custom rules, and hooks. The model runs once, here; your CI
-afterwards is plain ESLint and hooks.
+It reads each rule, routes it, and opens one PR: the ESLint changes, any custom
+rules with their tests, the hooks, and a report table saying exactly what got
+enforced and what couldn't.
 
-## The idea
+## What happens to each rule
 
-For each rule mined from an agent-config file, score how soundly a deterministic
-check can capture the *intent* (1–10), then route it:
+| Your rule | Becomes |
+|---|---|
+| "no `as any`", "never import from `legacy/`" | an **existing** ESLint rule enabled, or `no-restricted-*` configured |
+| a code property with no off-the-shelf rule | a **synthesized** AST rule — but only if it clears the gate below |
+| "never push to `main`", "run tests before commit" | a **git / PreToolUse hook** the agent can't run past |
+| "single responsibility", "self-documenting" | left as prose — **and told to you honestly**, not silently dropped |
 
-| Bucket | What it is | What we emit |
-|---|---|---|
-| **Existing lint rule** | a code property an off-the-shelf rule already covers | enable the rule / config |
-| **Custom lint rule** | a code property with no off-the-shelf rule | synthesize an AST rule, behind a trust gate |
-| **Hook** | touches git, the filesystem, or the shell — a linter can't see it | a pre-commit / `PreToolUse` / CI guard |
-| **Semantic** | genuinely un-checkable ("single responsibility", "self-documenting") | leave it as prose, and say so |
+The credibility is in that last row: the tool reports what it *can't* enforce
+instead of pretending.
 
-### The two-stage trust gate (why synthesis doesn't lie to you)
+## The one result that matters: it won't ship a checker that lies
 
-A model asked to write a lint rule from a sentence will write *something* and
-confidently pass the test it also wrote. We measured how often that checker is
-actually sound: across ~100 rules mined from real `AGENTS.md`/`CLAUDE.md` files,
-an independent grader executed each synthesized checker on an adversarial gold
-set, and **84–96% leaked** — passed their own test, then missed a real violation
-or false-alarmed on clean code. A naive "no `console.log`" checker waves through
-`window.console.log(...)`; a naive "no `eslint-disable`" rule false-flags the
-phrase inside a comment.
+Ask a model to synthesize a lint rule and it will pass the test it wrote itself,
+then wave through `window.console.log(...)` for a "no console" rule, or
+false-flag the word "eslint-disable" sitting inside a comment. We measured this:
+**84–96% of synthesized checkers silently leaked.**
 
-So a synthesized checker has to clear **two** gates, not one:
+So nothing synthesized ships on its own word. Every checker is *executed*
+against an adversarial gold set it did **not** author — aliased calls, the
+pattern hidden in a string or comment, clean lookalikes. Precision and recall
+must both be 1.0.
 
-1. **Self-test** — the cases the synthesizing pass wrote (ESLint `RuleTester`).
-2. **Independent gold** — the rule is *executed* against an adversarial gold set
-   it did not author (`compiler/gold/`), seeded with the failure taxonomy
-   (aliased/namespaced calls, the pattern inside a string or comment, clean
-   lookalikes). Precision and recall must be 1.0.
+- **Pass → ship** (labeled test-gated).
+- **Pass the self-test but leak on the gold → abstain**, downgrade to advisory.
+  That is the exact silent-leak case a one-stage gate would have shipped.
 
-Pass both → ship (labeled "test-gated"). **Pass the self-test but leak on the
-gold → abstain** and downgrade to advisory — that is the exact silent-leak case.
-`npm run gate` demonstrates it live: the synthesized `no-eslint-disable` checker
-passes its own self-test, then Stage 2 catches it false-flagging a prose mention
-of "eslint-disable" in a comment and abstains it. A single-stage gate would have
-shipped that. See `compiler/gold/SOUNDNESS.md`.
+`cd compiler && npm run gate` demonstrates it live: a synthesized
+`no-eslint-disable` rule passes its own self-test, Stage 2 catches it
+false-flagging a prose mention, and it abstains.
 
-### Hooks route to vigiles
+## Related: vigiles
 
-The hook bucket (git/file/shell guards) is exactly what
-[vigiles](https://github.com/zernie/vigiles) compiles. Copied-around prose "safety
-hooks" block a median of ~2 of 10 genuinely dangerous commands; a compiled guard
-blocks all 10. This tool classifies the prose and routes the hook cases there.
-
-## What real agent-config files actually look like
-
-A preliminary mining of **252 atomic rules across 20 public repos**, classified by
-enforcement mechanism (sorted by a model, not yet fully hand-audited — read the
-shape, not the third decimal):
-
-- **~84%** are deterministically enforceable (lint + hooks)
-- **~37%** are hooks, not lint (git / files / shell / commit-msg)
-- **~20%** map to an existing off-the-shelf lint rule
-- **~27%** need a custom rule synthesized
-- **~16%** are genuinely semantic and belong in review
-
-The takeaway: most rules people write for their agents are *not* unavoidable
-prose — they're just left as text the model is free to ignore.
+The hooks this tool emits for "never push to `main`" or "don't edit generated
+files" are simple string/branch guards, and it ships them itself. The genuinely
+*dangerous* shell surface — deciding whether an arbitrary command is `rm -rf`
+in disguise — a `grep` can't safely answer (`git push 'orig''in' main`, env
+indirection, aliases all slip through). For that narrow, high-stakes subset the
+skill defers to **[vigiles](https://github.com/zernie/vigiles)**, a sibling
+project that normalizes and reasons about the *command*, not the substring.
+Same thesis ("prose isn't policy — compile it"), different surface. vigiles'
+hook compilation is still experimental, so this is a pointer, not a runtime
+dependency — everything above works without it.
 
 ## The reference compiler
 
-The plugin skill drives the routing; `compiler/` is the runnable reference
-implementation of the synthesis + trust gate:
+`compiler/` is the runnable reference for the synthesis + gate:
 
 ```bash
-cd compiler
-npm install
+cd compiler && npm install
 npm run demo   # compile the sample corpus and run the emitted rules
-npm run gate   # the trust gate: each synthesized rule must pass an independent self-test
+npm run gate   # the two-stage trust gate, live
 ```
 
-- `compiler/rules/corpus.json` — the sample rule corpus
-- `compiler/catalog/rule-map.json` — intent → off-the-shelf rule catalog (a menu, not a keyword matcher)
-- `compiler/generated/` — emitted ESLint rules · `compiler/selftest/` — their independent tests
-- `compiler/gold/` — the soundness gold set (which synthesized checks are sound vs leaky)
-- `skills/compile-rules/SKILL.md` — the plugin skill (feasibility scoring + MAP / SYNTHESIZE / HOOK / DECLARE routing)
+Key paths: `compiler/gold/` (the soundness gold set), `compiler/gold/SOUNDNESS.md`
+(which synthesized checks are sound vs leaky), `skills/compile-rules/SKILL.md`
+(the full pipeline — classify → reuse ladder → synthesize → gate → dry-run →
+manifest).
+
+> **Status: early (v0.1).** Installs and runs as a Claude Code plugin today.
+> Rough edges expected — issues and PRs welcome.
 
 ## License
 
