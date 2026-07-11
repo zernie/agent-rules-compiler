@@ -1,9 +1,9 @@
 # agent-rules-compiler
 
-**A coding agent treats your `CLAUDE.md` rules as suggestions. This compiles
-them into lint rules and hooks it can't ignore.**
+**A coding agent treats your CLAUDE.md rules as suggestions. This compiles them
+into lint rules and hooks it can't ignore.**
 
-Point it at an `AGENTS.md` / `CLAUDE.md`. Get one PR back: ESLint config, custom
+Point it at an AGENTS.md or CLAUDE.md. Get one PR back: ESLint config, custom
 rules, and git hooks that enforce what used to be just text. It runs **once** —
 no model in your CI afterward.
 
@@ -16,7 +16,7 @@ no model in your CI afterward.
 - **84–96%** of lint rules an LLM writes are silently wrong. This tool catches
   that and refuses to ship them.
 - **$0** at runtime — the model runs once, at compile time. Your CI is plain
-  ESLint + hooks.
+  ESLint and hooks.
 
 ## Try it
 
@@ -25,47 +25,45 @@ claude plugin marketplace add zernie/agent-rules-compiler
 claude plugin install agent-rules-compiler
 ```
 
-Then run `/agent-rules-compiler:compile-rules` in a repo with an unenforced
-`CLAUDE.md`. You get one reviewable PR — the ESLint changes, any custom rules
-with their tests, the hooks, and a table of what got enforced and what couldn't.
+Then run the compile-rules command in a repo with an unenforced CLAUDE.md. You
+get one reviewable PR — the ESLint changes, any custom rules with their tests,
+the hooks, and a table of what got enforced and what couldn't.
 
 ## What each rule becomes
 
 | Your rule | Becomes |
 |---|---|
-| "no `as any`", "never import from `legacy/`" | an existing ESLint rule, or `no-restricted-*` configured |
+| "no `as any`", "never import from legacy/" | an existing ESLint rule, or a restricted-syntax rule configured |
 | a code check with no off-the-shelf rule | a synthesized rule — **only if it survives the gate** |
-| "never push to `main`", "test before commit" | a git / PreToolUse hook the agent can't run past |
+| "never push to main", "test before commit" | a git or pre-tool hook the agent can't run past |
 | "single responsibility", "self-documenting" | left as prose — and **told to you**, not silently dropped |
 
-That last row is the point: it reports what it *can't* enforce instead of
-faking it.
+That last row is the point: it reports what it can't enforce instead of faking
+it.
 
 ## It won't ship a checker that lies
 
 Ask an LLM to write a lint rule and it passes the test it wrote itself — then
-waves through `window.console.log(...)`, or flags the word "eslint-disable"
-sitting inside a comment. **We measured it: 84–96% of synthesized checkers
-silently leak.**
+waves through `window.console.log(...)` for a no-console rule, or flags the word
+"eslint-disable" sitting inside a comment. **We measured it: 84–96% of
+synthesized checkers silently leak.**
 
 So nothing ships on its own word. Every synthesized rule is run against an
 adversarial gold set it **didn't write** — aliased calls, the pattern hidden in
-a string or comment, clean lookalikes. It must score perfect precision *and*
+a string or comment, clean lookalikes. It must score perfect precision and
 recall:
 
 - **Passes → ships.**
 - **Passes its own test but leaks on the gold → abstains**, downgraded to
   advisory. That's the exact silent failure a one-stage gate would have shipped.
 
-See it live: `cd compiler && npm run gate`.
-
 ## Dig in
 
-The runnable reference is in `compiler/`: `npm run demo` compiles the sample
+The runnable reference is under compiler/: `npm run demo` compiles the sample
 corpus and runs the emitted rules, and `npm run gate` runs the two-stage trust
-gate live. Start with `compiler/gold/` (the soundness gold set — see
-`SOUNDNESS.md` for what's sound vs leaky) and `skills/compile-rules/SKILL.md`
-(the full pipeline: classify → reuse → synthesize → gate → dry-run → manifest).
+gate live. Start with the soundness gold set in compiler/gold/ (SOUNDNESS.md
+lists what's sound vs leaky) and the skill in skills/compile-rules/ for the full
+pipeline: classify → reuse → synthesize → gate → dry-run → manifest.
 
 For dangerous-shell-command rules the output points you at a sibling project,
 [vigiles](https://github.com/zernie/vigiles) — a suggestion, not a dependency.
