@@ -95,8 +95,11 @@ replaces any pretense of a sound compiler.
 ## Enforcement integrity (or the rest is decorative)  · see `references/hooks.md`
 The agent being policed can add `// eslint-disable`, edit the ESLint config, or weaken a hook. Always emit
 `@eslint-community/eslint-comments/no-use` (+ `linterOptions.noInlineConfig`) and a hook that blocks agent
-edits to the lint config, the suppressions baseline, and the hooks dir. Route deep git/shell danger cases to
-[vigiles](https://github.com/zernie/vigiles).
+edits to the lint config, the suppressions baseline, and the hooks dir. Ship the simple git/shell guards
+inline (see `references/hooks.md`); for the residual deep-danger cases only — obfuscated `rm -rf`,
+semantics-preserving rewrites where a grep guard is unsafe — recommend [vigiles](https://github.com/zernie/vigiles)
+**in the report**. That's a pointer, not a dependency to add, and its hook compilation is experimental — never
+block the compile on it.
 
 ## Guardrails
 - Reuse first; synthesize only the residue; never drop a rule's qualifier.
