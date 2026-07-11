@@ -1,0 +1,37 @@
+// {{RULE_NAME}}.test.ts — RuleTester for the synthesized rule.
+// This is the AUTHOR's test. It is NOT the trust gate — the compiler ALSO runs the
+// independent, prose-derived gold set (gate.md). A rule that only passes THIS file
+// is exactly the 84–96% silent-leak case. Seed `invalid`/`valid` from the failure
+// taxonomy: alias hop, string/comment, namespaced call, shadowed local.
+//
+// Runner: `@typescript-eslint/rule-tester` (understands TS parser + TS* nodes).
+// Execute with a TS loader, e.g.:  node --import tsx --test {{RULE_NAME}}.test.ts
+import { RuleTester } from "@typescript-eslint/rule-tester";
+import rule from "./{{RULE_NAME}}";
+
+const ruleTester = new RuleTester({
+  languageOptions: {
+    parserOptions: { ecmaVersion: 2022, sourceType: "module" },
+    // For a TYPE-AWARE rule (getParserServices), also set:
+    //   parser: (await import("@typescript-eslint/parser")).default,
+    //   parserOptions: { project: "./tsconfig.json", tsconfigRootDir: __dirname },
+  },
+});
+
+ruleTester.run("{{RULE_NAME}}", rule, {
+  valid: [
+    // clean-set + FP guards (must NOT flag) — taxonomy: string/comment, shadow
+    'const s = "{{OBJECT}}.{{METHOD_EXAMPLE}}(x)";',        // banned text inside a string
+    "// {{OBJECT}}.{{METHOD_EXAMPLE}}(x)",                  // inside a comment
+    "const {{OBJECT}} = { {{METHOD_EXAMPLE}}() {} }; {{OBJECT}}.{{METHOD_EXAMPLE}}(1);", // shadowed local
+    "{{CLEAN_EXAMPLE}}",                                    // unrelated object
+  ],
+  invalid: [
+    // violation-set — taxonomy: direct, plus the ALIAS HOP that name-scans miss
+    { code: "{{VIOLATION_EXAMPLE}}", errors: [{ messageId: "{{MESSAGE_ID}}" }] },
+    {
+      code: "const c = {{OBJECT}}; c.{{METHOD_EXAMPLE}}(1);",
+      errors: [{ messageId: "{{MESSAGE_ID}}" }],
+    },
+  ],
+});
