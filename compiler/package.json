@@ -7,7 +7,8 @@
     "gate": "node gate.js",
     "demo": "node run-demo.js",
     "binding": "node binding.js",
-    "test": "node binding.js --test && node binding/probe.js --test"
+    "audit": "node audit.js",
+    "test": "node binding.js --test && node binding/probe.js --test && node audit.js --test"
   },
   "dependencies": {
     "@typescript-eslint/parser": "^8.63.0",
