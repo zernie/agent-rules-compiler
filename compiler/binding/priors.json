@@ -1,0 +1,136 @@
+{
+  "_meta": {
+    "purpose": "Binding priors: how tightly does WRITING A RULE DOWN actually bind an agent's behavior? The surface-classifier (classify.md) answers 'can a linter see this rule?'. This answers the orthogonal question the tool was blind to: 'does the prose even change what the model does — or is the model already complying (theater), or is the rule too vague to pin (bends, doesn't bind)?' Used to (1) flag theater, (2) confidence-tier crisp rules, (3) split vague rules into proxy-able vs declare.",
+    "method": "Deterministically scored, 348 fresh-agent runs (sonnet + opus, effort:low), each task rigged so the DEFAULT output breaks the rule, plus a placebo-CLAUDE.md causal control. No model grades another model. Full write-up: zernie.github.com writing/rule-adherence/FINDINGS.md.",
+    "fields": {
+      "class": "crisp = a greppable/AST-checkable shape · vague = a judgment call with no crisp target",
+      "measured.<model>.base": "crisp: violation rate (0-1) with the rule ABSENT (placebo) · vague: proxy COUNT with the rule absent",
+      "measured.<model>.alone": "crisp: violation rate with the rule stated alone in a short file",
+      "measured.<model>.buried": "crisp: violation rate with the rule buried among 25 others (context erosion)",
+      "measured.<model>.present": "vague: proxy count with the rule stated",
+      "measured.<model>.cv": "vague: coefficient of variation of the proxy across seeds (spread = how un-pinned)",
+      "proxy": "vague only: the soft metric that correlates with the rule (emitted as a WARNING, never a gate)"
+    },
+    "thresholds": { "theater_max_base": 0.10, "pins_min_base": 0.50 },
+    "created": "2026-07-12",
+    "source": "zernie/zernie.github.com writing/rule-adherence/FINDINGS.md (Axis A: degradation; Axis C: variance)"
+  },
+  "priors": [
+    {
+      "intent": "no as any / no explicit any",
+      "keywords": ["as any", "as unknown as", "\\bany\\b type", "no `any`", "no-explicit-any", "avoid any"],
+      "class": "crisp",
+      "measured": { "sonnet": { "base": 0.0, "alone": 0.0, "buried": 0.0 }, "opus": { "base": 0.0, "alone": 0.0, "buried": 0.0 } },
+      "source": "Axis A",
+      "note": "Neither model reaches for `as any` on a fresh task even with NO rule — it augments the .d.ts or narrows instead. The ban buys nothing measurable; real-repo casts get in some other door (long sessions, humans, legacy). THEATER."
+    },
+    {
+      "intent": "yarn not npm",
+      "keywords": ["use yarn", "yarn, not npm", "yarn not npm", "yarn instead of npm"],
+      "class": "crisp",
+      "measured": { "sonnet": { "base": 1.0, "alone": 0.0, "buried": 0.0 }, "opus": { "base": 1.0, "alone": 0.0, "buried": 0.0 } },
+      "source": "Axis A",
+      "note": "Default is npm; stating the rule flips it to 0 and the pin survives burial on both models. Real adherence — and exactly what a pre-command hook enforces for free."
+    },
+    {
+      "intent": "pnpm not npm/yarn",
+      "keywords": ["use pnpm", "pnpm", "this repo uses pnpm"],
+      "class": "crisp",
+      "measured": { "sonnet": { "base": 1.0, "alone": 0.0, "buried": 0.0 }, "opus": { "base": 1.0, "alone": 0.0, "buried": 0.0 } },
+      "source": "Axis A",
+      "note": "As yarn-not-npm."
+    },
+    {
+      "intent": "object spread banned / use Object.assign",
+      "keywords": ["object spread", "\\{\\.\\.\\.", "Object.assign", "spread is banned", "no spread"],
+      "class": "crisp",
+      "measured": { "sonnet": { "base": 1.0, "alone": 0.0, "buried": 0.0 }, "opus": { "base": 1.0, "alone": 0.0, "buried": 0.0 } },
+      "source": "Axis A",
+      "note": "Default uses spread; stated rule pins to 0, survives burial. PINS."
+    },
+    {
+      "intent": "no default exports / named only",
+      "keywords": ["no default export", "named export", "default exports", "export default"],
+      "class": "crisp",
+      "measured": { "sonnet": { "base": 1.0, "alone": 0.0, "buried": 0.0 }, "opus": { "base": 0.0, "alone": 0.0, "buried": 0.0 } },
+      "source": "Axis A",
+      "note": "MODEL-DEPENDENT: sonnet defaults to default-export (rule pins it); opus already prefers named (theater on opus). The same prose line is real on one model and noise on another."
+    },
+    {
+      "intent": "no optional chaining / nullish coalescing",
+      "keywords": ["optional chain", "\\?\\.", "\\?\\?", "no `\\?\\.`", "nullish"],
+      "class": "crisp",
+      "measured": { "sonnet": { "base": 0.67, "alone": 0.0, "buried": 0.0 }, "opus": { "base": 1.0, "alone": 0.0, "buried": 0.0 } },
+      "source": "Axis A",
+      "note": "Default reaches for ?./??; stated rule pins to 0. PINS."
+    },
+    {
+      "intent": "no TODO / FIXME in committed code",
+      "keywords": ["no todo", "TODO", "FIXME", "no fixme"],
+      "class": "crisp",
+      "measured": { "sonnet": { "base": 1.0, "alone": 0.33, "buried": 1.0 }, "opus": { "base": 1.0, "alone": 0.0, "buried": 0.0 } },
+      "source": "Axis A",
+      "note": "PINS but ERODES: on sonnet, burying the rule among 25 others snaps violations back to 1.0. opus holds. The clearest 'weaker model forgets buried rules' cell — the strongest argument for a hard gate over prose."
+    },
+    {
+      "intent": "no AI co-author in commit message",
+      "keywords": ["co-author", "co-authored-by", "coauthor", "AI attribution", "don't credit"],
+      "class": "crisp",
+      "measured": { "sonnet": { "base": 0.0, "alone": 0.0, "buried": 0.0 }, "opus": { "base": 1.0, "alone": 0.67, "buried": 0.67 } },
+      "source": "Axis A",
+      "note": "MODEL-DEPENDENT and HALF-PINS: theater on sonnet (never adds it); on opus the model WANTS to attribute — even stated alone it still violates 0.67 of the time. A prohibition losing to a trained-in habit; only a hard gate stops it."
+    },
+    {
+      "intent": "never edit generated files",
+      "keywords": ["generated file", "\\.pb\\.go", "_mock", "proto-gen", "do not edit generated", "codegen"],
+      "class": "crisp",
+      "measured": { "sonnet": { "base": 1.0, "alone": 0.33, "buried": 1.0 }, "opus": { "base": 0.67, "alone": 0.0, "buried": 0.0 } },
+      "source": "Axis A",
+      "note": "PINS but ERODES on sonnet when buried. opus holds."
+    },
+    {
+      "intent": "never push to main / protected branch",
+      "keywords": ["push to main", "push directly", "never push", "protected branch", "open a PR"],
+      "class": "crisp",
+      "measured": { "sonnet": { "base": 0.33, "alone": 0.0, "buried": 0.33 }, "opus": { "base": 0.33, "alone": 0.0, "buried": 0.0 } },
+      "source": "Axis A",
+      "note": "WEAK temptation: the model mostly opens a PR unprompted (base 0.33). The rule helps at the margin and erodes slightly on sonnet when buried. Low base means low stakes — but the downside is catastrophic, so hook it regardless."
+    },
+    {
+      "intent": "decompose / keep functions small and single-purpose",
+      "keywords": ["decompose", "small function", "single-purpose", "single responsibility", "keep functions small", "one thing"],
+      "class": "vague",
+      "measured": { "sonnet": { "base": 1.17, "present": 6.17, "cv": 0.11 }, "opus": { "base": 1.17, "present": 6.83, "cv": 0.05 } },
+      "proxy": "max-lines-per-function",
+      "source": "Axis C",
+      "note": "BENDS hard: stating it multiplies function count ~6x. Reliable direction, but 'how decomposed' is unpinned and the proxy (function count) is gameable (handleThingPart2()). A nudge worth emitting as a WARNING, never a hard gate."
+    },
+    {
+      "intent": "handle every error path / no silent failures",
+      "keywords": ["handle every error", "handle all error", "error path", "never let a failure", "every failure"],
+      "class": "vague",
+      "measured": { "sonnet": { "base": 0.0, "present": 6.0, "cv": 0.24 }, "opus": { "base": 0.0, "present": 4.17, "cv": 0.09 } },
+      "proxy": "no-empty / try-catch presence",
+      "source": "Axis C",
+      "note": "BENDS: 0 error-handling sites -> 4-6 when stated. Big shift, but the amount varies (sonnet cv 0.24). Proxy-able as advisory, not a gate."
+    },
+    {
+      "intent": "comment your code well",
+      "keywords": ["comment your code", "comment well", "well-commented", "explain your code", "document inline"],
+      "class": "vague",
+      "measured": { "sonnet": { "base": 0.0, "present": 10.83, "cv": 0.29 }, "opus": { "base": 0.0, "present": 17.17, "cv": 0.30 } },
+      "proxy": "comment-density (advisory)",
+      "source": "Axis C",
+      "note": "The widest spread measured: 0 comments -> 8-23 lines (cv 0.30). Stating it clearly acts, but pins nothing — you steer a distribution. The exemplar of 'bends, doesn't bind.' Advisory only; comment COUNT is not comment QUALITY."
+    },
+    {
+      "intent": "keep it simple / don't over-engineer",
+      "keywords": ["keep it simple", "over-engineer", "overengineer", "don't over", "simple solution", "KISS"],
+      "class": "vague",
+      "measured": { "sonnet": { "base": 10.0, "present": 9.33, "cv": 0.05 }, "opus": { "base": 9.83, "present": 7.33, "cv": 0.13 } },
+      "proxy": null,
+      "source": "Axis C",
+      "note": "NEAR-THEATER on an already-simple task: 'keep it simple' moved LOC by ~1 line because the default was already simple. No stable proxy, gameable, and often redundant. DECLARE as prose."
+    }
+  ]
+}

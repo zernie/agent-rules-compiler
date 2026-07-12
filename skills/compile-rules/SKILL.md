@@ -79,17 +79,36 @@ it, do not ship it as sound.
 Semantic / conditional / out-of-scope rules stay prose or route to human review, each with the reason. This
 is a feature: the tool's credibility is in admitting what it can't enforce.
 
+### 5.5 BINDING — does the prose even bind this rule?  · see `references/binding.md`
+Surface (step 0) answers *can a linter see it?* Binding answers the orthogonal question: *does writing the
+rule down change what the model does — or is it theater / too vague to pin?* Classify each rule with
+`node compiler/binding.js` (a lookup against `binding/priors.json`, a 348-run measured evidence table) and
+act on the tier:
+
+| tier | meaning | what to do |
+|---|---|---|
+| **theater** | model already complies with the rule ABSENT (e.g. `as any`: 0 violations either way) | still enforce if cheap (free insurance), but tell the user the CLAUDE.md line is noise — **recommend deleting the prose** |
+| **pins-enforceable / model-dependent** | prose flips a real default, but only on a strong model in a short file; a weaker/buried context erodes it | this is the case FOR a hard gate — enforce and say why prose alone won't hold |
+| **vague-proxy** | no crisp target, but a metric correlates (Axis C) | emit the proxy as `warn` only (`status:"advisory"`), never a gate — it bends the distribution, never pins a value |
+| **vague-declare** | no stable proxy | declare as prose (step 5) |
+| **unknown** | no measured prior | run the live probe (`binding/probe.js`, inject `runAgent`) on the target model, or mark binding unmeasured |
+
+Binding never overrides the surface route (a theater rule that's still trivially lintable ships as insurance);
+it annotates the manifest and the report so the user learns which prose lines are load-bearing.
+
 ### 6. MANIFEST — `rules.lock.json`  · schema `templates/rules.lock.schema.json`
 Write one entry per rule: prose text + source line → bucket → artifact → status
-(`shipped`/`advisory`/`declared`) → gate result (+ counterexample) → known-miss classes → dry-run hit count.
+(`shipped`/`advisory`/`declared`) → **binding tier** (theater/pins/model-dependent/vague-proxy/vague-declare/unknown)
+→ gate result (+ counterexample) → known-miss classes → dry-run hit count.
 Re-runs diff the CLAUDE.md against this manifest and only touch what changed. Generated artifacts carry a
 provenance comment pointing back at the source line. This is what makes it a compiler, not a one-shot script.
 
 ## Emit one reviewable change
 A single PR: the dependency list (plugins the config needs), the `eslint.config` snippet (enabled + configured
 + local plugin registration), `rules/<slug>.ts` + `.test.ts` for each synth rule, the hooks, the
-`rules.lock.json`, and a report table `rule → surface → bucket → artifact → gate → dry-run hits`, flagging
-DIVERGENCE rows (prose says it, config had it off) and every SYNTHESIZE→DECLARE downgrade. Human review
+`rules.lock.json`, and a report table `rule → surface → bucket → artifact → binding → gate → dry-run hits`,
+flagging DIVERGENCE rows (prose says it, config had it off), every SYNTHESIZE→DECLARE downgrade, and every
+THEATER row (enforced, but tell the user the prose is noise). Human review
 replaces any pretense of a sound compiler.
 
 ## Enforcement integrity (or the rest is decorative)  · see `references/hooks.md`

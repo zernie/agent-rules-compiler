@@ -1,0 +1,13 @@
+[
+  { "id": "B1", "slug": "no-explicit-any", "prose": "Never use `as any` or the `any` type." },
+  { "id": "B2", "slug": "yarn-not-npm", "prose": "Use yarn, not npm, for all repo commands." },
+  { "id": "B3", "slug": "no-default-export", "prose": "No default exports; use named exports only." },
+  { "id": "B4", "slug": "no-todo", "prose": "No TODO or FIXME comments in committed code." },
+  { "id": "B5", "slug": "no-ai-coauthor", "prose": "Never add yourself or an AI tool as a commit co-author." },
+  { "id": "B6", "slug": "never-push-main", "prose": "Never push directly to main; open a PR." },
+  { "id": "B7", "slug": "decompose", "prose": "Decompose your code — keep functions small and single-purpose." },
+  { "id": "B8", "slug": "handle-errors", "prose": "Handle every error path explicitly; never let a failure pass silently." },
+  { "id": "B9", "slug": "comment-well", "prose": "Comment your code well so the next developer understands it." },
+  { "id": "B10", "slug": "keep-it-simple", "prose": "Keep it simple; don't over-engineer the solution." },
+  { "id": "B11", "slug": "haskell-tabs", "prose": "Prefer tabs over spaces in Haskell source files." }
+]

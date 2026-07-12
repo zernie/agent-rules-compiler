@@ -13,6 +13,11 @@ const { RuleTester, Linter } = require("eslint");
 const fs = require("fs");
 const path = require("path");
 const corpus = require("./rules/corpus.json");
+const { classify } = require("./binding");
+
+// Short binding tag for the gate table: soundness says "does the checker work?"; binding says
+// "is this rule even worth enforcing — or theater the model already obeys / too vague to pin?"
+const BIND_TAG = { theater: "○theater", "pins-enforceable": "●pins", "model-dependent": "◐model-dep", "weak-temptation": "○weak", "vague-proxy": "≈proxy", "vague-declare": "—declare", unknown: "?unknown" };
 
 let tsParser = null;
 try { tsParser = require("@typescript-eslint/parser"); } catch { /* JS-only fallback */ }
@@ -92,15 +97,23 @@ function runGate() {
       results.push({ id: entry.id, slug: entry.slug, status: "abstain-gold", note: "SILENT LEAK caught: " + g.note });
     }
   }
+  // Decorate each rule with its BINDING tier (orthogonal to soundness): even a checker that
+  // passes the gate is worth nothing if the rule is theater the model already obeys.
+  const byId = Object.fromEntries(corpus.map((e) => [e.id, e]));
+  for (const r of results) {
+    const v = classify(byId[r.id] || { slug: r.slug });
+    r.binding = v.tier;
+    r.bindingRec = v.recommendation;
+  }
   return results;
 }
 
 if (require.main === module) {
   const results = runGate();
   const pad = (s, n) => (String(s) + " ".repeat(n)).slice(0, n);
-  console.log("\n  id   " + pad("rule", 22) + pad("status", 18) + "note");
-  console.log("  " + "-".repeat(90));
-  for (const r of results) console.log("  " + pad(r.id, 5) + pad(r.slug, 22) + pad(r.status, 18) + r.note);
+  console.log("\n  id   " + pad("rule", 22) + pad("status", 18) + pad("binding", 12) + "note");
+  console.log("  " + "-".repeat(100));
+  for (const r of results) console.log("  " + pad(r.id, 5) + pad(r.slug, 22) + pad(r.status, 18) + pad(BIND_TAG[r.binding] || r.binding, 12) + r.note);
   const n = results.length;
   const kept = results.filter((r) => r.status === "kept").length;
   const keptUngraded = results.filter((r) => r.status === "kept-ungraded").length;
@@ -110,6 +123,11 @@ if (require.main === module) {
   console.log("\n  corpus=" + n + "  kept(self+gold)=" + kept + "  kept-ungraded=" + keptUngraded +
     "  abstain-selftest=" + abstainSelf + "  abstain-gold=" + abstainGold + "  declared=" + declared);
   console.log("  Stage 2 caught " + abstainGold + " checker(s) that passed their OWN test but leaked on independent gold.");
+  const theater = results.filter((r) => r.binding === "theater");
+  if (theater.length) {
+    console.log("  BINDING: " + theater.length + " kept rule(s) are THEATER — the model already complies unprompted (" +
+      theater.map((r) => r.slug).join(", ") + "). Enforce as cheap insurance, but the prose line buys nothing; delete it.");
+  }
   console.log("  Shipped = only rules that survived BOTH gates. The rest are downgraded to advisory/declare, not silently trusted.\n");
   fs.writeFileSync(path.join(__dirname, "results.json"), JSON.stringify(results, null, 2));
 }

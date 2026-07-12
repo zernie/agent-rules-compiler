@@ -55,6 +55,10 @@
           "enum": ["shipped", "advisory", "declared"],
           "description": "shipped = enforced at error, passed its gate; advisory = emitted at warn (intent not statically decidable); declared = stays prose / human review (incl. gate-downgraded)."
         },
+        "binding": {
+          "enum": ["theater", "pins-enforceable", "model-dependent", "weak-temptation", "vague-proxy", "vague-declare", "unknown"],
+          "description": "Binding tier (binding.md, orthogonal to surface/status): does writing this rule down bind the agent? theater = model already complies (prose is noise); pins-enforceable/model-dependent = prose flips a default but erodes under load; vague-proxy = advisory metric only; vague-declare = prose; unknown = unmeasured, run the probe. From compiler/binding/priors.json (measured)."
+        },
         "gate": { "$ref": "#/$defs/gate" },
         "knownMisses": {
           "type": "array",
